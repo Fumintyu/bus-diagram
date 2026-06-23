@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🚌 バスダイヤグラム作成ツール</title>
+  <meta name="description" content="大阪大学キャンパス間バスのダイヤグラムを簡単に作成できるツール">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;900&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0a1a;
+      --bg-secondary: #0d0d20;
+      --bg-card: rgba(25, 25, 55, 0.85);
+      --text-primary: #e8e8ff;
+      --text-secondary: #7878aa;
+      --accent: #00d4ff;
+      --border: rgba(255, 255, 255, 0.08);
+      --bus-267: #ff6b6b;
+      --bus-268: #51cf66;
+      --bus-755: #339af0;
+      --bus-738: #ff922b;
+      --bus-8000: #cc5de8;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg-primary);
+      background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(0, 100, 255, 0.05) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 20%, rgba(130, 50, 220, 0.05) 0%, transparent 60%);
+      color: var(--text-primary);
+      font-family: 'Noto Sans JP', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ===== Header ===== */
+    header {
+      text-align: center;
+      padding: 28px 20px 20px;
+      background: linear-gradient(180deg, rgba(15,15,35,1) 0%, transparent 100%);
+      position: relative;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, #00d4ff 0%, #7c3aed 50%, #ff6b9d 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 2px;
+    }
+    header .subtitle {
+      color: var(--text-secondary);
+      margin-top: 6px;
+      font-size: 1rem;
+    }
+
+    /* ===== Bus Panel ===== */
+    #bus-panel {
+      padding: 16px 20px;
+      text-align: center;
+    }
+    #bus-panel h2 {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      font-weight: 600;
+    }
+    #bus-cards {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .bus-card {
+      width: 135px;
+      padding: 14px 10px 12px;
+      border-radius: 18px;
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      border: 2px solid var(--border);
+      cursor: pointer;
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+    .bus-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      transition: height 0.3s ease, opacity 0.3s ease;
+    }
+    .bus-card:hover {
+      transform: translateY(-5px) scale(1.03);
+      border-color: rgba(255,255,255,0.2);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    }
+    .bus-card.selected {
+      transform: translateY(-5px) scale(1.03);
+    }
+    .bus-card.selected::before { height: 5px; opacity: 1; }
+    .bus-emoji { font-size: 2.2rem; margin-bottom: 6px; }
+    .bus-number {
+      font-size: 1.5rem;
+      font-weight: 900;
+      font-family: 'Orbitron', 'Noto Sans JP', sans-serif;
+    }
+    .bus-type {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      letter-spacing: 1px;
+    }
+    .bus-status {
+      font-size: 0.7rem;
+      margin-top: 8px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .bus-status.active { color: #51cf66; background: rgba(81,207,102,0.1); }
+    .bus-status.warning { color: #ff922b; background: rgba(255,146,43,0.1); animation: pulse-bg 1.5s infinite; }
+    @keyframes pulse-bg {
+      0%,100% { background: rgba(255,146,43,0.1); }
+      50% { background: rgba(255,146,43,0.25); }
+    }
+    .warning-badge {
+      position: absolute;
+      top: 7px; right: 7px;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ff6b6b;
+      animation: pulse-dot 1s infinite;
+    }
+    @keyframes pulse-dot {
+      0%,100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.4; }
+    }
+
+    /* ===== Control Panel ===== */
+    #control-section { padding: 0 20px 16px; }
+    #control-panel {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 22px 28px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      min-height: 100px;
+      transition: all 0.3s ease;
+    }
+    #placeholder-msg {
+      text-align: center;
+      color: var(--text-secondary);
+      padding: 10px;
+    }
+    #placeholder-msg .big-emoji {
+      font-size: 2.8rem;
+      display: block;
+      margin-bottom: 6px;
+      animation: float 3s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%,100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+    #placeholder-msg p { font-size: 1.1rem; }
+    #bus-controls { width: 100%; }
+    .ctrl-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctrl-status {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      padding: 10px 16px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+      line-height: 1.6;
+    }
+    .ctrl-status.urgent {
+      color: #ff922b;
+      background: rgba(255,146,43,0.08);
+      border: 1px solid rgba(255,146,43,0.2);
+    }
+    .time-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .time-label {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      margin-right: 4px;
+    }
+    .time-display {
+      font-size: 2.2rem;
+      font-weight: 900;
+      font-family: 'Orbitron', monospace;
+      color: var(--accent);
+      min-width: 120px;
+      text-align: center;
+      text-shadow: 0 0 20px rgba(0,212,255,0.3);
+    }
+    .time-btn {
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 600;
+    }
+    .time-btn:hover:not(:disabled) {
+      background: rgba(255,255,255,0.15);
+      transform: scale(1.08);
+      border-color: rgba(255,255,255,0.2);
+    }
+    .time-btn:active:not(:disabled) { transform: scale(0.95); }
+    .time-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .route-btns {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .route-btn {
+      padding: 14px 22px;
+      border: none;
+      border-radius: 16px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      font-family: 'Noto Sans JP', sans-serif;
+      color: white;
+      position: relative;
+      overflow: hidden;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    }
+    .route-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 50%);
+      pointer-events: none;
+    }
+    .route-btn:hover {
+      transform: translateY(-3px) scale(1.03);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+    }
+    .route-btn:active { transform: translateY(0) scale(0.97); }
+    .route-btn.deploy { background: linear-gradient(135deg, #00b894, #00cec9); }
+    .route-btn.suita { background: linear-gradient(135deg, #0984e3, #6c5ce7); }
+    .route-btn.minoh { background: linear-gradient(135deg, #e17055, #d63031); }
+    .route-btn.toyonaka { background: linear-gradient(135deg, #fdcb6e, #e17055); color: #1a1a2e; }
+    .route-btn.depot { background: linear-gradient(135deg, #636e72, #2d3436); }
+    .route-btn.minoh-choice { background: linear-gradient(135deg, #ff7675, #fd79a8); }
+    .route-btn small {
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 400;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+    .note-text {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 8px;
+    }
+
+    /* ===== Error / Info ===== */
+    .error-msg {
+      color: #ff6b6b;
+      font-size: 0.88rem;
+      padding: 10px 16px;
+      background: rgba(255, 107, 107, 0.1);
+      border: 1px solid rgba(255, 107, 107, 0.2);
+      border-radius: 12px;
+      margin-top: 12px;
+      animation: shake 0.4s ease;
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .success-msg {
+      color: #51cf66;
+      font-size: 0.88rem;
+      padding: 10px 16px;
+      background: rgba(81, 207, 102, 0.1);
+      border: 1px solid rgba(81, 207, 102, 0.2);
+      border-radius: 12px;
+      margin-top: 12px;
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ===== Diagram ===== */
+    #diagram-section { padding: 0 20px 40px; }
+    #diagram-toolbar {
+      max-width: 1300px;
+      margin: 0 auto 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .toolbar-btn {
+      padding: 7px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'Noto Sans JP', sans-serif;
+      font-weight: 600;
+    }
+    .toolbar-btn:hover {
+      background: rgba(255,255,255,0.12);
+      transform: translateY(-1px);
+    }
+    .toolbar-btn:active { transform: translateY(0); }
+    .toolbar-btn.danger:hover { background: rgba(255,107,107,0.15); border-color: rgba(255,107,107,0.3); }
+
+    #diagram-area {
+      max-width: 1300px;
+      margin: 0 auto;
+      display: flex;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    #label-canvas { flex-shrink: 0; display: block; }
+    #diagram-scroll {
+      overflow-x: auto;
+      flex: 1;
+      position: relative;
+    }
+    #diagram-scroll::-webkit-scrollbar { height: 10px; }
+    #diagram-scroll::-webkit-scrollbar-track { background: rgba(13,13,32,0.8); }
+    #diagram-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.15);
+      border-radius: 5px;
+    }
+    #diagram-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+    #main-canvas { display: block; }
+
+    /* ===== Tooltip ===== */
+    #tooltip {
+      display: none;
+      position: fixed;
+      padding: 10px 14px;
+      background: rgba(20,20,50,0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      pointer-events: none;
+      z-index: 1000;
+      white-space: pre-line;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      line-height: 1.5;
+    }
+
+    /* ===== Legend ===== */
+    #legend {
+      max-width: 1300px;
+      margin: 12px auto 0;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+    .legend-line {
+      width: 24px;
+      height: 3px;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🚌 バスダイヤグラム作成ツール</h1>
+  <p class="subtitle">阪大キャンパス間バスのダイヤを作ろう！</p>
+</header>
+
+<section id="bus-panel">
+  <h2>🚌 バスをえらんでね</h2>
+  <div id="bus-cards"></div>
+</section>
+
+<section id="control-section">
+  <div id="control-panel">
+    <div id="placeholder-msg">
+      <span class="big-emoji">👆</span>
+      <p>上のバスをクリックしてはじめよう！</p>
+    </div>
+    <div id="bus-controls" style="display:none"></div>
+  </div>
+</section>
+
+<section id="diagram-section">
+  <div id="diagram-toolbar">
+    <button class="toolbar-btn" onclick="zoomIn()" title="拡大">🔍＋ 拡大</button>
+    <button class="toolbar-btn" onclick="zoomOut()" title="縮小">🔍− 縮小</button>
+    <button class="toolbar-btn" onclick="undoLast()" title="もどす">↩️ もどす</button>
+    <button class="toolbar-btn danger" onclick="resetAll()" title="ぜんぶけす">🗑️ ぜんぶけす</button>
+  </div>
+  <div id="diagram-area">
+    <canvas id="label-canvas"></canvas>
+    <div id="diagram-scroll">
+      <canvas id="main-canvas"></canvas>
+    </div>
+  </div>
+  <div id="legend"></div>
+</section>
+
+<div id="tooltip"></div>
+
+<script>
+// ============================================================
+//  Constants
+// ============================================================
+const STOPS = [
+  { id: 'engineering', name: '工学部前',    yUnit: 0  },
+  { id: 'suita',       name: 'コンベンション前/人科前', yUnit: 10 },
+  { id: 'minoh',       name: '箕面',       yUnit: 25 },
+  { id: 'toyonaka',    name: '豊中',       yUnit: 45 },
+];
+const TOTAL_Y = 45;
+
+const BUS_DEFS = [
+  { id: '267',  type: 'diesel',   color: '#ff6b6b', glow: 'rgba(255,107,107,0.35)' },
+  { id: '268',  type: 'diesel',   color: '#51cf66', glow: 'rgba(81,207,102,0.35)'  },
+  { id: '755',  type: 'diesel',   color: '#339af0', glow: 'rgba(51,154,240,0.35)'  },
+  { id: '738',  type: 'diesel',   color: '#ff922b', glow: 'rgba(255,146,43,0.35)'  },
+  { id: '8000', type: 'electric', color: '#cc5de8', glow: 'rgba(204,93,232,0.35)'  },
+];
+
+const TRAVEL = {
+  'toyonaka→suita':      25,
+  'suita→engineering':    5,
+  'engineering→suita':    5,
+  'suita→toyonaka':      25,
+  'toyonaka→minoh':      20,
+  'minoh→toyonaka':      20,
+  'minoh→suita':         15,
+  'suita→minoh':         20,
+};
+
+const MIN_TURN = { toyonaka: 5, minoh: 0, suita: 0, engineering: 0 };
+
+// Routes available from each decision-point stop
+const ROUTES = {
+  toyonaka: [
+    { id: 'tk-su', label: '🏫 吹田行き', desc: '吹田→工学部前',
+      segs: [['toyonaka','suita'],['suita','engineering']],
+      dest: 'engineering', cls: 'suita' },
+    { id: 'tk-mn', label: '🌳 箕面行き', desc: '箕面キャンパスへ',
+      segs: [['toyonaka','minoh']], dest: 'minoh', cls: 'minoh', toMinoh: true },
+  ],
+  engineering: [
+    { id: 'eg-su', label: '📍 吹田（発）', desc: '吹田まで（5分）',
+      segs: [['engineering','suita']], dest: 'suita', cls: 'suita' },
+  ],
+  suita: [
+    { id: 'su-tk', label: '🏠 豊中行き', desc: '豊中キャンパスへ',
+      segs: [['suita','toyonaka']], dest: 'toyonaka', cls: 'toyonaka' },
+    { id: 'su-mn', label: '🌳 箕面行き', desc: '箕面キャンパスへ',
+      segs: [['suita','minoh']], dest: 'minoh', cls: 'minoh', toMinoh: true },
+  ],
+  minoh: [
+    { id: 'mn-tk', label: '🏠 豊中行き', desc: '豊中キャンパスへ',
+      segs: [['minoh','toyonaka']], dest: 'toyonaka', cls: 'minoh-choice' },
+    { id: 'mn-su', label: '🏫 吹田行き', desc: '吹田→工学部前',
+      segs: [['minoh','suita'],['suita','engineering']],
+      dest: 'engineering', cls: 'minoh-choice' },
+  ],
+};
+
+// ============================================================
+//  State
+// ============================================================
+const TIME_START = 360;  // 06:00
+const TIME_END   = 1380; // 23:00
+let PX_PER_MIN   = 3;
+
+const state = {
+  selBus: null,
+  buses: {},
+  zoom: 1.0,
+  deployTime: 420,   // default 07:00
+  nextDepart: null,
+};
+
+BUS_DEFS.forEach(d => {
+  state.buses[d.id] = {
+    ...d, deployed: false, stop: null, time: null,
+    segs: [], history: [], deployPt: null, returnPt: null,
+    atMinoh: false,
+  };
+});
+
+// ============================================================
+//  Canvas refs
+// ============================================================
+const DIAG_H   = 520;
+const LABEL_W  = 175;
+const M_TOP    = 55;
+const M_BOTTOM = 55;
+
+const labelCvs  = document.getElementById('label-canvas');
+const mainCvs   = document.getElementById('main-canvas');
+const labelCtx  = labelCvs.getContext('2d');
+const mainCtx   = mainCvs.getContext('2d');
+const scrollBox = document.getElementById('diagram-scroll');
+
+function stopName(id) { return STOPS.find(s => s.id === id)?.name ?? id; }
+
+function timeToX(t) { return 10 + (t - TIME_START) * PX_PER_MIN * state.zoom; }
+function stopToY(id) {
+  const s = STOPS.find(s => s.id === id);
+  return M_TOP + (s.yUnit / TOTAL_Y) * (DIAG_H - M_TOP - M_BOTTOM);
+}
+function fmtTime(m) {
+  const h = Math.floor(m / 60), mm = m % 60;
+  return `${String(h).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+}
+
+// ============================================================
+//  Canvas sizing
+// ============================================================
+function sizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  // Label canvas
+  labelCvs.width  = LABEL_W * dpr;
+  labelCvs.height = DIAG_H * dpr;
+  labelCvs.style.width  = LABEL_W + 'px';
+  labelCvs.style.height = DIAG_H + 'px';
+  labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Main canvas
+  const cw = 30 + (TIME_END - TIME_START) * PX_PER_MIN * state.zoom + 50;
+  mainCvs.width  = cw * dpr;
+  mainCvs.height = DIAG_H * dpr;
+  mainCvs.style.width  = cw + 'px';
+  mainCvs.style.height = DIAG_H + 'px';
+  mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ============================================================
+//  Drawing – Labels
+// ============================================================
+function drawLabels() {
+  const c = labelCtx, w = LABEL_W, h = DIAG_H;
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#0d0d20';
+  c.fillRect(0, 0, w, h);
+
+  c.font = '700 13px "Noto Sans JP"';
+  c.textAlign = 'right';
+  c.textBaseline = 'middle';
+
+  STOPS.forEach(s => {
+    const y = stopToY(s.id);
+    c.fillStyle = '#c8c8ee';
+    c.fillText(s.name, w - 12, y);
+    c.strokeStyle = 'rgba(255,255,255,0.12)';
+    c.lineWidth = 1;
+    c.beginPath(); c.moveTo(w - 6, y); c.lineTo(w, y); c.stroke();
+  });
+
+  // direction info
+  c.font = '600 9px "Noto Sans JP"';
+  c.fillStyle = 'rgba(200,200,238,0.45)';
+  const cyEng = stopToY('engineering');
+  c.fillText('（西行）', w - 12, cyEng + 14);
+}
+
+// ============================================================
+//  Drawing – Diagram
+// ============================================================
+function drawDiagram() {
+  const c = mainCtx;
+  const w = parseFloat(mainCvs.style.width);
+
+  c.clearRect(0, 0, w, DIAG_H);
+
+  // background
+  c.fillStyle = '#0b0b1e';
+  c.fillRect(0, 0, w, DIAG_H);
+
+  // horizontal stop lines
+  STOPS.forEach(s => {
+    const y = stopToY(s.id);
+    c.strokeStyle = 'rgba(255,255,255,0.07)';
+    c.lineWidth = 1;
+    c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
+  });
+
+  // vertical time lines
+  for (let t = TIME_START; t <= TIME_END; t++) {
+    if (t % 60 === 0) {
+      const x = timeToX(t);
+      c.strokeStyle = 'rgba(255,255,255,0.15)';
+      c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x, M_TOP - 8); c.lineTo(x, DIAG_H - M_BOTTOM + 8); c.stroke();
+      c.fillStyle = '#7878aa';
+      c.font = '600 11px "Noto Sans JP"';
+      c.textAlign = 'center';
+      c.textBaseline = 'bottom';
+      c.fillText(fmtTime(t), x, M_TOP - 10);
+      c.textBaseline = 'top';
+      c.fillText(fmtTime(t), x, DIAG_H - M_BOTTOM + 10);
+    } else if (t % 30 === 0) {
+      const x = timeToX(t);
+      c.strokeStyle = 'rgba(255,255,255,0.08)';
+      c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(x, M_TOP); c.lineTo(x, DIAG_H - M_BOTTOM); c.stroke();
+      if (state.zoom >= 0.8) {
+        c.fillStyle = 'rgba(120,120,170,0.45)';
+        c.font = '500 9px "Noto Sans JP"';
+        c.textAlign = 'center';
+        c.textBaseline = 'bottom';
+        c.fillText(fmtTime(t), x, M_TOP - 3);
+      }
+    } else if (t % 10 === 0 && state.zoom >= 0.7) {
+      const x = timeToX(t);
+      c.strokeStyle = 'rgba(255,255,255,0.04)';
+      c.lineWidth = 0.5;
+      c.beginPath(); c.moveTo(x, M_TOP); c.lineTo(x, DIAG_H - M_BOTTOM); c.stroke();
+    }
+  }
+
+  // Draw bus lines
+  for (const bus of Object.values(state.buses)) {
+    if (bus.segs.length === 0) continue;
+    drawBusSegments(c, bus);
+  }
+}
+
+function drawBusSegments(c, bus) {
+  // Wait (dashed horizontal) lines
+  c.save();
+  c.strokeStyle = bus.color;
+  c.globalAlpha = 0.4;
+  c.lineWidth = 2;
+  c.setLineDash([5, 5]);
+  for (let i = 0; i < bus.segs.length - 1; i++) {
+    const cur = bus.segs[i], nxt = bus.segs[i + 1];
+    if (cur.to === nxt.from && cur.arrive < nxt.depart) {
+      const y = stopToY(cur.to);
+      c.beginPath();
+      c.moveTo(timeToX(cur.arrive), y);
+      c.lineTo(timeToX(nxt.depart), y);
+      c.stroke();
+    }
+  }
+  c.restore();
+
+  // Main route lines
+  c.save();
+  c.strokeStyle = bus.color;
+  c.lineWidth = 3.5;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.shadowColor = bus.color;
+  c.shadowBlur = 8;
+
+  for (const seg of bus.segs) {
+    const x1 = timeToX(seg.depart), y1 = stopToY(seg.from);
+    const x2 = timeToX(seg.arrive), y2 = stopToY(seg.to);
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+  }
+  c.restore();
+
+  // Dots at segment endpoints
+  c.fillStyle = bus.color;
+  for (const seg of bus.segs) {
+    [[seg.depart, seg.from],[seg.arrive, seg.to]].forEach(([t, s]) => {
+      c.beginPath();
+      c.arc(timeToX(t), stopToY(s), 3.5, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+
+  // Label at start
+  if (bus.segs.length > 0) {
+    const first = bus.segs[0];
+    const x = timeToX(first.depart), y = stopToY(first.from);
+    c.save();
+    c.font = 'bold 11px "Orbitron", "Noto Sans JP", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'bottom';
+    // background pill
+    const txt = bus.id;
+    const tw = c.measureText(txt).width + 10;
+    c.fillStyle = 'rgba(10,10,30,0.75)';
+    c.beginPath();
+    roundRect(c, x - tw/2, y - 22, tw, 16, 5);
+    c.fill();
+    c.strokeStyle = bus.color;
+    c.lineWidth = 1;
+    c.beginPath();
+    roundRect(c, x - tw/2, y - 22, tw, 16, 5);
+    c.stroke();
+    c.fillStyle = bus.color;
+    c.fillText(txt, x, y - 8);
+    c.restore();
+  }
+
+  // Deploy marker "出"
+  if (bus.deployPt) {
+    drawMarker(c, bus, bus.deployPt.time, bus.deployPt.stop, '出');
+  }
+  // Return marker "入"
+  if (bus.returnPt) {
+    drawMarker(c, bus, bus.returnPt.time, bus.returnPt.stop, '入');
+  }
+}
+
+function drawMarker(c, bus, time, stop, char) {
+  const x = timeToX(time), y = stopToY(stop);
+  c.save();
+  c.fillStyle = bus.color;
+  c.globalAlpha = 0.9;
+  c.beginPath();
+  c.arc(x, y, 8, 0, Math.PI * 2);
+  c.fill();
+  c.globalAlpha = 1;
+  c.font = 'bold 9px "Noto Sans JP"';
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(char, x, y);
+  c.restore();
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.moveTo(x + r, y);
+  c.lineTo(x + w - r, y);
+  c.arcTo(x + w, y, x + w, y + r, r);
+  c.lineTo(x + w, y + h - r);
+  c.arcTo(x + w, y + h, x + w - r, y + h, r);
+  c.lineTo(x + r, y + h);
+  c.arcTo(x, y + h, x, y + h - r, r);
+  c.lineTo(x, y + r);
+  c.arcTo(x, y, x + r, y, r);
+}
+
+// ============================================================
+//  Render bus cards
+// ============================================================
+function renderCards() {
+  const box = document.getElementById('bus-cards');
+  box.innerHTML = '';
+  BUS_DEFS.forEach(d => {
+    const b = state.buses[d.id];
+    const sel = state.selBus === d.id;
+    const card = document.createElement('div');
+    card.className = 'bus-card' + (sel ? ' selected' : '');
+    card.style.cssText = `--bus-color:${d.color};--bus-glow:${d.glow};`;
+    card.style.borderColor = sel ? d.color : '';
+    card.style.boxShadow = sel ? `0 0 24px ${d.glow}, 0 8px 30px rgba(0,0,0,0.4)` : '';
+    // color bar
+    const barStyle = `background:${d.color}`;
+
+    let emoji = d.type === 'electric' ? '⚡🚌' : '🚌';
+    let typeLabel = d.type === 'electric' ? 'ELECTRIC' : 'DIESEL';
+    let statusTxt = '🏠 車庫', statusCls = '';
+    if (b.deployed) {
+      if (b.atMinoh) {
+        statusTxt = '⚠️ 箕面到着';
+        statusCls = 'warning';
+      } else {
+        statusTxt = '📍 ' + stopName(b.stop);
+        statusCls = 'active';
+      }
+    } else if (b.returnPt) {
+      statusTxt = '🏠 入庫済';
+    }
+
+    card.innerHTML = `
+      <div style="position:absolute;top:0;left:0;right:0;height:${sel?5:3}px;${barStyle};border-radius:3px 3px 0 0;"></div>
+      ${b.atMinoh ? '<div class="warning-badge"></div>' : ''}
+      <div class="bus-emoji">${emoji}</div>
+      <div class="bus-number" style="color:${d.color}">${d.id}</div>
+      <div class="bus-type">${typeLabel}</div>
+      <div class="bus-status ${statusCls}">${statusTxt}</div>
+    `;
+    card.onclick = () => selectBus(d.id);
+    box.appendChild(card);
+  });
+}
+
+// ============================================================
+//  Render controls
+// ============================================================
+function renderControls() {
+  const ph = document.getElementById('placeholder-msg');
+  const ctrl = document.getElementById('bus-controls');
+
+  if (!state.selBus) {
+    ph.style.display = 'block';
+    ctrl.style.display = 'none';
+    return;
+  }
+  ph.style.display = 'none';
+  ctrl.style.display = 'block';
+
+  const bus = state.buses[state.selBus];
+  const def = BUS_DEFS.find(d => d.id === state.selBus);
+  let h = '';
+
+  // Title
+  h += `<div class="ctrl-title" style="color:${def.color}">
+    ${def.type === 'electric' ? '⚡' : '🚌'} <span>${def.id}号車</span>
+  </div>`;
+
+  // ---- NOT DEPLOYED ----
+  if (!bus.deployed && !bus.returnPt) {
+    h += `<div class="ctrl-status">🏠 車庫にいます — 出庫させよう！</div>`;
+    h += `<div style="margin-bottom:14px">
+      <span class="time-label">⏰ 出庫時刻：</span>
+      <div class="time-row">
+        <button class="time-btn" onclick="adjDeploy(-60)">−1時間</button>
+        <button class="time-btn" onclick="adjDeploy(-5)">−5分</button>
+        <button class="time-btn" onclick="adjDeploy(-1)">−1分</button>
+        <span class="time-display">${fmtTime(state.deployTime)}</span>
+        <button class="time-btn" onclick="adjDeploy(1)">+1分</button>
+        <button class="time-btn" onclick="adjDeploy(5)">+5分</button>
+        <button class="time-btn" onclick="adjDeploy(10)">+10分</button>
+        <button class="time-btn" onclick="adjDeploy(15)">+15分</button>
+        <button class="time-btn" onclick="adjDeploy(20)">+20分</button>
+        <button class="time-btn" onclick="adjDeploy(30)">+30分</button>
+        <button class="time-btn" onclick="adjDeploy(60)">+1時間</button>
+      </div>
+    </div>`;
+    h += `<div class="route-btns">
+      <button class="route-btn deploy" onclick="deploy('toyonaka')">🚌 豊中から出庫！</button>
+      <button class="route-btn deploy" style="background:linear-gradient(135deg,#0984e3,#00cec9)" onclick="deploy('engineering')">🚌 吹田から出庫！</button>
+    </div>`;
+
+  // ---- RETURNED ----
+  } else if (!bus.deployed && bus.returnPt) {
+    h += `<div class="ctrl-status">🏠 入庫済み（${fmtTime(bus.returnPt.time)}に${stopName(bus.returnPt.stop)}で入庫）</div>`;
+    h += `<p class="note-text">もう一度出庫させるには「もどす」を押してね</p>`;
+
+  // ---- AT MINOH ----
+  } else if (bus.atMinoh) {
+    h += `<div class="ctrl-status urgent">
+      ⚠️ ${fmtTime(bus.time)} に箕面に到着！<br>
+      箕面では待機できないのですぐに行き先を決めてね！
+    </div>`;
+    h += '<div class="route-btns">';
+    ROUTES.minoh.forEach(r => {
+      h += `<button class="route-btn ${r.cls}" onclick="addRoute('${r.id}')">
+        ${r.label}<small>${r.desc}</small>
+      </button>`;
+    });
+    h += '</div>';
+
+  // ---- AT STOP ----
+  } else {
+    const sn = stopName(bus.stop);
+    const minT = MIN_TURN[bus.stop] || 0;
+    const earliest = bus.time + minT;
+    if (state.nextDepart === null || state.nextDepart < earliest) {
+      state.nextDepart = earliest;
+    }
+
+    h += `<div class="ctrl-status">📍 ${sn} にいます（${fmtTime(bus.time)} 着）</div>`;
+
+    // Time picker
+    h += `<div style="margin-bottom:14px">
+      <span class="time-label">⏰ 出発時刻：</span>
+      <div class="time-row">
+        <span class="time-display">${fmtTime(state.nextDepart)}</span>
+        <button class="time-btn" onclick="adjNext(10)">+10分</button>
+        <button class="time-btn" onclick="adjNext(15)">+15分</button>
+        <button class="time-btn" onclick="adjNext(20)">+20分</button>
+        <button class="time-btn" onclick="adjNext(30)">+30分</button>
+        <button class="time-btn" onclick="adjNext(60)">+1時間</button>
+      </div>
+      ${minT > 0 ? `<p class="note-text">（${sn}では最低 ${minT}分 の折り返し時間が必要です）</p>` : ''}
+    </div>`;
+
+    // Route buttons
+    const routes = ROUTES[bus.stop];
+    if (routes) {
+      h += '<div class="route-btns">';
+      routes.forEach(r => {
+        h += `<button class="route-btn ${r.cls}" onclick="addRoute('${r.id}')">
+          ${r.label}<small>${r.desc}</small>
+        </button>`;
+      });
+      // Return to depot (only at terminal stops)
+      if (bus.stop === 'toyonaka' || bus.stop === 'suita') {
+        h += `<button class="route-btn depot" onclick="returnDepot()">🏠 入庫する</button>`;
+      }
+      h += '</div>';
+    }
+  }
+
+  ctrl.innerHTML = h;
+}
+
+// ============================================================
+//  Legend
+// ============================================================
+function renderLegend() {
+  const box = document.getElementById('legend');
+  box.innerHTML = BUS_DEFS.map(d =>
+    `<div class="legend-item">
+      <div class="legend-line" style="background:${d.color}"></div>
+      <span>${d.id}${d.type==='electric'?' ⚡':''}</span>
+    </div>`
+  ).join('');
+}
+
+// ============================================================
+//  Actions
+// ============================================================
+function selectBus(id) {
+  state.selBus = id;
+  state.nextDepart = null;
+  const b = state.buses[id];
+  if (b.deployed && !b.atMinoh) {
+    const minT = MIN_TURN[b.stop] || 0;
+    state.nextDepart = b.time + minT;
+  }
+  renderCards();
+  renderControls();
+}
+
+function adjDeploy(d) {
+  state.deployTime = Math.max(TIME_START, Math.min(TIME_END - 60, state.deployTime + d));
+  renderControls();
+}
+
+function adjNext(d) {
+  const b = state.buses[state.selBus];
+  if (!b) return;
+  const minT = MIN_TURN[b.stop] || 0;
+  const earliest = b.time + minT;
+  state.nextDepart = Math.max(earliest, Math.min(TIME_END - 60, state.nextDepart + d));
+  renderControls();
+}
+
+function deploy(stopId) {
+  const b = state.buses[state.selBus];
+  if (!b || b.deployed) return;
+  b.deployed = true;
+  b.stop = stopId;
+  b.time = state.deployTime;
+  b.deployPt = { stop: stopId, time: state.deployTime };
+  b.returnPt = null;
+  b.atMinoh = false;
+  state.nextDepart = b.time + (MIN_TURN[stopId] || 0);
+  renderCards(); renderControls(); redraw();
+}
+
+function addRoute(routeId) {
+  const b = state.buses[state.selBus];
+  if (!b || !b.deployed) return;
+
+  // Find route def
+  let rDef = null;
+  for (const rs of Object.values(ROUTES)) {
+    rDef = rs.find(r => r.id === routeId);
+    if (rDef) break;
+  }
+  if (!rDef) return;
+
+  const departTime = b.atMinoh ? b.time : (state.nextDepart ?? b.time);
+
+  // Build segments
+  let t = departTime;
+  const newSegs = [];
+  for (const [from, to] of rDef.segs) {
+    const key = `${from}→${to}`;
+    const dur = TRAVEL[key];
+    if (dur == null) { console.error('No travel time for', key); return; }
+    newSegs.push({ from, to, depart: t, arrive: t + dur });
+    t += dur;
+  }
+
+  // Validate Minoh constraints
+  for (const seg of newSegs) {
+    if (seg.to === 'minoh' || seg.from === 'minoh') {
+      const chkTime = seg.to === 'minoh' ? seg.arrive : seg.depart;
+      const conflict = checkMinoh(chkTime, state.selBus);
+      if (conflict) {
+        showMsg('error',
+          `⚠️ ${fmtTime(chkTime)} に箕面で ${conflict}号車 と重なります！\n同着・同発はできません。出発時刻をずらしてください。`);
+        return;
+      }
+    }
+  }
+
+  // Validate time doesn't exceed range
+  const lastSeg = newSegs[newSegs.length - 1];
+  if (lastSeg.arrive > TIME_END) {
+    showMsg('error', '⚠️ 運行時間（23:00）を超えてしまいます！');
+    return;
+  }
+
+  // Commit
+  b.segs.push(...newSegs);
+  b.history.push(newSegs.length);
+  b.stop = rDef.dest;
+  b.time = lastSeg.arrive;
+  b.atMinoh = rDef.dest === 'minoh';
+
+  state.nextDepart = null;
+  renderCards(); renderControls(); redraw();
+
+  // Auto-scroll
+  const sx = timeToX(lastSeg.arrive) - scrollBox.clientWidth * 0.6;
+  scrollBox.scrollTo({ left: Math.max(0, sx), behavior: 'smooth' });
+}
+
+function returnDepot() {
+  const b = state.buses[state.selBus];
+  if (!b || !b.deployed) return;
+  b.returnPt = { stop: b.stop, time: state.nextDepart ?? b.time };
+  b.deployed = false;
+  b.atMinoh = false;
+  state.nextDepart = null;
+  renderCards(); renderControls(); redraw();
+}
+
+function undoLast() {
+  if (!state.selBus) return;
+  const b = state.buses[state.selBus];
+
+  // If returned, undo the return
+  if (!b.deployed && b.returnPt) {
+    b.deployed = true;
+    if (b.segs.length > 0) {
+      const last = b.segs[b.segs.length - 1];
+      b.stop = last.to;
+      b.time = last.arrive;
+      b.atMinoh = last.to === 'minoh';
+    } else {
+      b.stop = b.deployPt.stop;
+      b.time = b.deployPt.time;
+      b.atMinoh = false;
+    }
+    b.returnPt = null;
+    state.nextDepart = null;
+    renderCards(); renderControls(); redraw();
+    return;
+  }
+
+  if (!b.deployed && !b.returnPt) return; // nothing to undo
+
+  if (b.segs.length === 0) {
+    // Undo deploy
+    b.deployed = false;
+    b.stop = null;
+    b.time = null;
+    b.deployPt = null;
+    b.atMinoh = false;
+  } else {
+    const cnt = b.history.pop() || 1;
+    b.segs.splice(-cnt);
+    if (b.segs.length > 0) {
+      const last = b.segs[b.segs.length - 1];
+      b.stop = last.to;
+      b.time = last.arrive;
+      b.atMinoh = last.to === 'minoh';
+    } else {
+      b.stop = b.deployPt.stop;
+      b.time = b.deployPt.time;
+      b.atMinoh = false;
+    }
+  }
+
+  state.nextDepart = null;
+  renderCards(); renderControls(); redraw();
+}
+
+function resetAll() {
+  if (!confirm('すべてのダイヤを消してもいいですか？')) return;
+  BUS_DEFS.forEach(d => {
+    state.buses[d.id] = {
+      ...d, deployed: false, stop: null, time: null,
+      segs: [], history: [], deployPt: null, returnPt: null,
+      atMinoh: false,
+    };
+  });
+  state.selBus = null;
+  state.nextDepart = null;
+  state.deployTime = 420;
+  renderCards(); renderControls(); redraw();
+}
+
+// ============================================================
+//  Validation
+// ============================================================
+function checkMinoh(time, excludeId) {
+  for (const [id, b] of Object.entries(state.buses)) {
+    if (id === excludeId) continue;
+    for (const seg of b.segs) {
+      if (seg.to === 'minoh' && seg.arrive === time) return id;
+      if (seg.from === 'minoh' && seg.depart === time) return id;
+    }
+  }
+  return null;
+}
+
+// ============================================================
+//  Messages
+// ============================================================
+function showMsg(type, text) {
+  const ctrl = document.getElementById('bus-controls');
+  const existing = ctrl.querySelector('.error-msg, .success-msg');
+  if (existing) existing.remove();
+  const d = document.createElement('div');
+  d.className = type === 'error' ? 'error-msg' : 'success-msg';
+  d.textContent = text;
+  ctrl.appendChild(d);
+  setTimeout(() => { if (d.parentNode) d.remove(); }, 5000);
+}
+
+// ============================================================
+//  Zoom
+// ============================================================
+function zoomIn() {
+  state.zoom = Math.min(5, state.zoom * 1.4);
+  redraw();
+}
+function zoomOut() {
+  state.zoom = Math.max(0.25, state.zoom / 1.4);
+  redraw();
+}
+
+// ============================================================
+//  Tooltip
+// ============================================================
+const tooltipEl = document.getElementById('tooltip');
+
+function hitTest(cx, cy) {
+  const rect = mainCvs.getBoundingClientRect();
+  const scaleX = parseFloat(mainCvs.style.width) / rect.width;
+  const scaleY = DIAG_H / rect.height;
+  const mx = (cx - rect.left) * scaleX;
+  const my = (cy - rect.top) * scaleY;
+
+  let hit = null;
+  for (const b of Object.values(state.buses)) {
+    for (const seg of b.segs) {
+      const x1 = timeToX(seg.depart), y1 = stopToY(seg.from);
+      const x2 = timeToX(seg.arrive), y2 = stopToY(seg.to);
+      if (ptSegDist(mx, my, x1, y1, x2, y2) < 14) {
+        hit = { bus: b, seg };
+        break;
+      }
+    }
+    if (hit) break;
+  }
+  return hit;
+}
+
+function showTooltip(hit, screenX, screenY) {
+  const { bus, seg } = hit;
+  tooltipEl.style.display = 'block';
+  tooltipEl.innerHTML = `<span style="color:${bus.color};font-weight:700">${bus.id}号車</span>` +
+    (bus.type === 'electric' ? ' ⚡' : '') +
+    `<br>${fmtTime(seg.depart)} ${stopName(seg.from)}` +
+    `<br>　→ ${fmtTime(seg.arrive)} ${stopName(seg.to)}` +
+    `<br>（${seg.arrive - seg.depart}分）`;
+  // Position: keep within viewport
+  const tw = 180, th = 80;
+  let left = screenX + 14, top = screenY - 10;
+  if (left + tw > window.innerWidth) left = screenX - tw - 10;
+  if (top + th > window.innerHeight) top = screenY - th - 10;
+  if (top < 0) top = 10;
+  tooltipEl.style.left = left + 'px';
+  tooltipEl.style.top  = top + 'px';
+}
+
+// Mouse events
+mainCvs.addEventListener('mousemove', e => {
+  const hit = hitTest(e.clientX, e.clientY);
+  if (hit) {
+    showTooltip(hit, e.clientX, e.clientY);
+  } else {
+    tooltipEl.style.display = 'none';
+  }
+});
+mainCvs.addEventListener('mouseleave', () => { tooltipEl.style.display = 'none'; });
+
+// Touch events
+let tooltipTimer = null;
+mainCvs.addEventListener('touchstart', e => {
+  const touch = e.touches[0];
+  const hit = hitTest(touch.clientX, touch.clientY);
+  if (hit) {
+    e.preventDefault();
+    showTooltip(hit, touch.clientX, touch.clientY);
+    clearTimeout(tooltipTimer);
+    tooltipTimer = setTimeout(() => { tooltipEl.style.display = 'none'; }, 3000);
+  }
+}, { passive: false });
+document.addEventListener('touchstart', e => {
+  if (e.target !== mainCvs && !tooltipEl.contains(e.target)) {
+    tooltipEl.style.display = 'none';
+    clearTimeout(tooltipTimer);
+  }
+});
+
+function ptSegDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+// ============================================================
+//  Redraw & Init
+// ============================================================
+function redraw() {
+  sizeCanvases();
+  drawLabels();
+  drawDiagram();
+}
+
+function init() {
+  renderCards();
+  renderControls();
+  renderLegend();
+  // Wait for font then draw
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(redraw);
+  } else {
+    setTimeout(redraw, 300);
+  }
+}
+
+window.addEventListener('resize', redraw);
+init();
+</script>
+</body>
+</html>
